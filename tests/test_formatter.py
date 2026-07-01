@@ -16,7 +16,23 @@ def test_formatter_adds_machine_data() -> None:
     text = PlainTextFormatter().format(alert, config)
 
     assert "weather · home-pc" in text
+    assert "18:30 02.07.2026" in text
     assert "Rain is expected" in text
+
+
+def test_formatter_converts_timestamp_to_moscow_time() -> None:
+    alert = Alert(
+        monitor_id="weather",
+        status=AlertStatus.INFO,
+        observed_at=datetime.fromisoformat("2026-07-02T15:30:00+00:00"),
+        message="Rain is expected",
+    )
+    config = MachineConfig(device="home-pc", chat_id="123")
+
+    text = PlainTextFormatter().format(alert, config)
+
+    assert "18:30 02.07.2026" in text
+    assert "15:30" not in text
 
 
 def test_split_prefers_line_boundaries() -> None:

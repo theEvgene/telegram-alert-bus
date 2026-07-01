@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import timedelta, timezone
+
 from telegram_alert_bus.models import Alert, AlertStatus, MachineConfig
 
 TELEGRAM_TEXT_LIMIT = 4096
+MOSCOW_TIMEZONE = timezone(timedelta(hours=3), name="MSK")
 
 STATUS_ICONS = {
     AlertStatus.INFO: "ℹ️",
@@ -17,7 +20,7 @@ STATUS_ICONS = {
 class PlainTextFormatter:
     def format(self, alert: Alert, config: MachineConfig) -> str:
         icon = STATUS_ICONS[alert.status]
-        timestamp = alert.observed_at.isoformat(timespec="seconds")
+        timestamp = alert.observed_at.astimezone(MOSCOW_TIMEZONE).strftime("%H:%M %d.%m.%Y")
         return (
             f"{icon} {alert.monitor_id} · {config.device}\n"
             f"{timestamp}\n\n"
@@ -44,4 +47,3 @@ class PlainTextFormatter:
             parts.append(remaining[:split_at].rstrip())
             remaining = remaining[split_at:].lstrip()
         return parts
-
