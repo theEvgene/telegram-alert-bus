@@ -1,0 +1,7 @@
+{
+  "monitor_id": "web-updates",
+  "status": "warning",
+  "observed_at": "2026-07-02T18:30:00+03:00",
+  "message": "Three monitored pages have changed. Review the latest results."
+}
+
