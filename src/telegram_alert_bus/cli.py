@@ -24,7 +24,7 @@ from telegram_alert_bus.errors import (
     ValidationError,
 )
 from telegram_alert_bus.models import Alert, MachineConfig
-from telegram_alert_bus.secrets import SystemKeyringSecretStore
+from telegram_alert_bus.secrets import SystemKeyringSecretStore, validate_bot_token
 from telegram_alert_bus.service import AlertSender
 
 
@@ -79,7 +79,12 @@ def main(argv: list[str] | None = None) -> int:
 
 def _configure(device: str, chat_id: str) -> int:
     config = MachineConfig.from_dict({"device": device, "chat_id": chat_id})
+    print(
+        "Paste the token with right-click or Shift+Insert. "
+        "In some Windows consoles Ctrl+V is captured as a control character."
+    )
     token = getpass.getpass("Telegram bot token (stored in the system keyring): ")
+    token = validate_bot_token(token)
     ConfigRepository().save(config)
     SystemKeyringSecretStore().set_bot_token(token)
     print("Device configuration and bot token saved.")
@@ -113,4 +118,3 @@ def _send(path: Path | None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
