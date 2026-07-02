@@ -19,3 +19,11 @@ def test_invalid_token_does_not_change_configuration(monkeypatch) -> None:
 
     with pytest.raises(SecretStorageError, match="control character"):
         cli._configure("home-pc", "123456789")
+
+
+def test_send_parser_accepts_explicit_bot_token() -> None:
+    args = cli.build_parser().parse_args(
+        ["send", "--file", "alert.json", "--bot-token", "123:token"]
+    )
+
+    assert args.bot_token == "123:token"
