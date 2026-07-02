@@ -23,5 +23,9 @@ jobs:
           cache: pip
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -e ".[dev]"
+      - name: Smoke-test Windows bootstrap
+        if: runner.os == 'Windows' && matrix.python-version == '3.13'
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -SkipPythonInstall
       - run: python -m ruff check .
       - run: python -m pytest
