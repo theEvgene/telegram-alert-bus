@@ -111,6 +111,16 @@ telegram-alert show-config
 telegram-alert send --file .\examples\alert.json
 ```
 
+С явным bot token, не обращаясь к системному хранилищу секретов:
+
+```powershell
+telegram-alert send --file .\examples\alert.json --bot-token "123456789:AA..."
+```
+
+Если `--bot-token` передан, он имеет приоритет над token из Windows Credential
+Manager. Без параметра sender работает как раньше и загружает token из системного
+хранилища.
+
 Непосредственно из другого процесса через стандартный ввод:
 
 ```powershell

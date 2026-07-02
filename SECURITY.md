@@ -14,4 +14,3 @@ replacement, and run `telegram-alert configure` again on every device.
 
 Please report security problems privately through GitHub's security advisory
 feature instead of opening a public issue.
-
