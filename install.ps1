@@ -94,6 +94,7 @@ function Install-PythonWithWinget {
     & $winget.Source install `
         --id Python.Python.3.13 `
         --exact `
+        --source winget `
         --scope user `
         --silent `
         --accept-package-agreements `
