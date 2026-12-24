@@ -45,4 +45,3 @@ def test_alert_requires_timezone() -> None:
 
     with pytest.raises(ValidationError, match="timezone"):
         Alert.from_dict(payload)
-

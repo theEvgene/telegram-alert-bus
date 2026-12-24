@@ -46,40 +46,62 @@ class PlainTextFormatter:
     ) -> tuple[list[str], str | None]:
         """Split plain text before rendering HTML links so entities are never torn."""
         parse_mode: str | None = "HTML" if alert.links else None
-        if alert.compact:
-            plain_parts = self.split(alert.message, limit=limit)
-        else:
+        plain_text = alert.message
+        if not alert.compact:
             icon = STATUS_ICONS[alert.status]
             timestamp = alert.observed_at.astimezone(MOSCOW_TIMEZONE).strftime("%H:%M %d.%m.%Y")
             header = f"{icon} {alert.monitor_id} · {config.device}\n{timestamp}\n\n"
-            plain_parts = self.split(f"{header}{alert.message}", limit=limit)
+            plain_text = f"{header}{alert.message}"
 
         if parse_mode == "HTML":
+            spans = _match_link_spans(plain_text, alert.links)
+            plain_parts = self.split(plain_text, limit=limit, protected_spans=spans)
             return [_render_html_links(part, alert.links) for part in plain_parts], parse_mode
-        return plain_parts, parse_mode
+        return self.split(plain_text, limit=limit), parse_mode
 
-    def split(self, text: str, limit: int = TELEGRAM_TEXT_LIMIT) -> list[str]:
+    def split(
+        self,
+        text: str,
+        limit: int = TELEGRAM_TEXT_LIMIT,
+        *,
+        protected_spans: tuple[tuple[int, int], ...] = (),
+    ) -> list[str]:
         if limit < 32:
             raise ValueError("Message limit is too small")
         if len(text) <= limit:
             return [text]
 
         parts: list[str] = []
-        remaining = text
-        while remaining:
-            if len(remaining) <= limit:
-                parts.append(remaining)
+        offset = 0
+        text_len = len(text)
+        while offset < text_len:
+            if text_len - offset <= limit:
+                parts.append(text[offset:])
                 break
-            split_at = remaining.rfind("\n", 0, limit + 1)
-            if split_at < limit // 2:
-                split_at = remaining.rfind(" ", 0, limit + 1)
-            if split_at < limit // 2 or split_at == 0:
-                parts.append(remaining[:limit])
-                remaining = remaining[limit:]
-            else:
-                parts.append(remaining[:split_at])
-                remaining = remaining[split_at + 1 :]
+            window_end = offset + limit
+            split_at = text.rfind("\n", offset, window_end + 1)
+            if split_at < offset + limit // 2:
+                split_at = text.rfind(" ", offset, window_end + 1)
+            if split_at < offset + limit // 2 or split_at == offset:
+                split_at = window_end
+            for span_start, span_end in protected_spans:
+                if span_start < split_at < span_end and span_start > offset:
+                    split_at = span_start
+                    break
+            parts.append(text[offset:split_at])
+            offset = split_at
         return parts
+
+
+def _match_link_spans(text: str, links: tuple[LinkSpec, ...]) -> tuple[tuple[int, int], ...]:
+    if not links:
+        return ()
+    seen: list[str] = []
+    for link in links:
+        if link.label not in seen:
+            seen.append(link.label)
+    pattern = re.compile("|".join(re.escape(label) for label in seen))
+    return tuple((m.start(), m.end()) for m in pattern.finditer(text))
 
 
 def _render_html_links(text: str, links: tuple[LinkSpec, ...]) -> str:

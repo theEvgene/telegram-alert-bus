@@ -167,7 +167,7 @@ class TestCompactAndLinks(unittest.TestCase):
         self.assertEqual(mode, "HTML")
         self.assertEqual(len(parts), 2)
         self.assertEqual(parts[0], "x" * 4075)
-        self.assertEqual(parts[1], '<a href="https://example.com">Go</a>')
+        self.assertEqual(parts[1], ' <a href="https://example.com">Go</a>')
 
     def test_root_help_json_send_never_sends(self):
         out = io.StringIO()
@@ -210,3 +210,75 @@ class TestCompactAndLinks(unittest.TestCase):
             )
         self.assertNotIn("123456:ABC-DEF_ghi", err.getvalue())
         self.assertIn("REDACTED", err.getvalue())
+
+    def test_argparse_token_redaction(self):
+        for argv in (
+            ["--bot-token", "123456:FAKE_SECRET", "send", "--json"],
+            ["send", "--json", "--bot-tokenn", "123456:FAKE_SECRET"],
+        ):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = main(argv)
+            self.assertEqual(rc, 2)
+            self.assertNotIn("123456:FAKE_SECRET", err.getvalue())
+
+    def test_subclass_format_override_respected(self):
+        from datetime import UTC, datetime
+
+        from telegram_alert_bus.models import AlertStatus
+
+        class RedactingFormatter(PlainTextFormatter):
+            def format(self, alert, config):
+                return "REDACTED_BODY"
+
+        fake_repo = MagicMock()
+        fake_repo.load.return_value = MachineConfig(device="dev", chat_id="1")
+        fake_secrets = MagicMock()
+        fake_secrets.get_bot_token.return_value = "123456789:AAABCDEFGHIJKLMNOPQRSTUVWXYZ123456"
+        fake_client = MagicMock()
+        sender = AlertSender(
+            config_repository=fake_repo,
+            secret_store=fake_secrets,
+            formatter=RedactingFormatter(),
+            client_factory=lambda _: fake_client,
+        )
+        alert = Alert(
+            monitor_id="m1",
+            status=AlertStatus.INFO,
+            message="secret",
+            observed_at=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+        sender.send(alert)
+        fake_client.send_text.assert_called_once_with("1", "REDACTED_BODY")
+
+    def test_compact_4079_go_keeps_link(self):
+        from datetime import UTC, datetime
+
+        from telegram_alert_bus.models import AlertStatus, LinkSpec
+
+        formatter = PlainTextFormatter()
+        alert = Alert(
+            monitor_id="m1",
+            status=AlertStatus.INFO,
+            message=("x" * 4079) + "Go",
+            observed_at=datetime(2026, 1, 1, tzinfo=UTC),
+            compact=True,
+            links=(LinkSpec("Go", "https://example.com"),),
+        )
+        parts, mode = formatter.format_parts(alert, MachineConfig(device="dev", chat_id="1"))
+        self.assertEqual(mode, "HTML")
+        self.assertEqual(len(parts), 2)
+        self.assertEqual(parts[1], '<a href="https://example.com">Go</a>')
+
+    def test_invalid_ipv6_url_raises_validation_error(self):
+        with self.assertRaises(ValidationError):
+            Alert.from_dict(
+                {
+                    "monitor_id": "m1",
+                    "status": "info",
+                    "message": "hi",
+                    "observed_at": "2026-01-01T00:00:00Z",
+                    "links": [{"label": "bad", "url": "https://["}],
+                },
+                compact=True,
+            )

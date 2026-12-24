@@ -28,9 +28,7 @@ class SystemKeyringSecretStore:
         except KeyringError as exc:
             raise SecretStorageError(f"Cannot read bot token from system keyring: {exc}") from exc
         if not token:
-            raise SecretStorageError(
-                "Bot token is not configured. Run 'telegram-alert configure'."
-            )
+            raise SecretStorageError("Bot token is not configured. Run 'telegram-alert configure'.")
         return validate_bot_token(token)
 
     def set_bot_token(self, token: str) -> None:

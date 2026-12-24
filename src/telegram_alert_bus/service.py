@@ -32,7 +32,21 @@ class AlertSender:
         """Load config and render/split alert parts without sending."""
         config = self._config_repository.load()
         limit = TELEGRAM_TEXT_LIMIT - 16
-        if hasattr(self._formatter, "format_parts"):
+        fmt_type = type(self._formatter)
+        overrides_format_only = (
+            fmt_type.format is not PlainTextFormatter.format
+            and fmt_type.format_with_mode is PlainTextFormatter.format_with_mode
+            and fmt_type.format_parts is PlainTextFormatter.format_parts
+        )
+        overrides_with_mode = (
+            hasattr(fmt_type, "format_with_mode")
+            and fmt_type.format_with_mode is not PlainTextFormatter.format_with_mode
+            and fmt_type.format_parts is PlainTextFormatter.format_parts
+        )
+        if overrides_format_only:
+            text, parse_mode = self._formatter.format(alert, config), None
+            parts = self._formatter.split(text, limit=limit)
+        elif not overrides_with_mode and hasattr(self._formatter, "format_parts"):
             parts, parse_mode = self._formatter.format_parts(alert, config, limit=limit)
         elif hasattr(self._formatter, "format_with_mode"):
             text, parse_mode = self._formatter.format_with_mode(alert, config)

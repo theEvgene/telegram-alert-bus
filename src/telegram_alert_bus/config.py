@@ -54,4 +54,3 @@ class ConfigRepository:
             temporary.replace(self.path)
         except OSError as exc:
             raise ConfigurationError(f"Cannot write configuration: {exc}") from exc
-

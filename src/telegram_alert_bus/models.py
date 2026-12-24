@@ -10,7 +10,6 @@ from urllib.parse import urlparse
 
 from telegram_alert_bus.errors import ValidationError
 
-
 ALLOWED_LINK_SCHEMES = frozenset({"http", "https"})
 
 
@@ -28,7 +27,10 @@ class LinkSpec:
             raise ValidationError(f"Unknown link fields: {', '.join(unknown)}")
         label = _non_empty_string(value.get("label"), "links[].label", max_length=500)
         url = _non_empty_string(value.get("url"), "links[].url", max_length=2048)
-        parsed = urlparse(url)
+        try:
+            parsed = urlparse(url)
+        except ValueError as exc:
+            raise ValidationError("links[].url must be an http:// or https:// URL") from exc
         if parsed.scheme.lower() not in ALLOWED_LINK_SCHEMES or not parsed.netloc:
             raise ValidationError("links[].url must be an http:// or https:// URL")
         return cls(label=label, url=url)

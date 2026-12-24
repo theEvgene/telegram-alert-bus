@@ -28,7 +28,7 @@ from telegram_alert_bus.models import Alert, MachineConfig
 from telegram_alert_bus.secrets import SystemKeyringSecretStore, validate_bot_token
 from telegram_alert_bus.service import AlertSender
 
-_TOKEN_RE = re.compile(r"bot\d+:[A-Za-z0-9_-]+")
+_TOKEN_RE = re.compile(r"(?:bot)?\d+:[A-Za-z0-9_-]+")
 
 
 class _ArgparseError(Exception):
@@ -177,12 +177,12 @@ def _parser_to_help_json(
         "description": parser.description or "",
         "commands": commands,
         "exit_codes": {
-            "0": "ok",
-            "2": "invalid_input",
-            "3": "configuration_error",
-            "4": "telegram_permanent_error",
-            "5": "telegram_temporary_error",
-            "6": "internal_error",
+            str(EXIT_OK): "ok",
+            str(EXIT_INVALID_INPUT): "invalid_input",
+            str(EXIT_CONFIGURATION): "configuration_error",
+            str(EXIT_TELEGRAM_PERMANENT): "telegram_permanent_error",
+            str(EXIT_TELEGRAM_TEMPORARY): "telegram_temporary_error",
+            str(EXIT_INTERNAL): "internal_error",
         },
     }
 

@@ -42,7 +42,7 @@ def test_split_prefers_line_boundaries() -> None:
 
     parts = formatter.split(text, limit=32)
 
-    assert parts == [first_line, "x" * 30]
+    assert parts == [first_line, "\n" + "x" * 30]
 
 
 def test_split_keeps_every_part_within_limit() -> None:
