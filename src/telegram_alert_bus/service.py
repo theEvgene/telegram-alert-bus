@@ -33,15 +33,18 @@ class AlertSender:
         config = self._config_repository.load()
         limit = TELEGRAM_TEXT_LIMIT - 16
         fmt_type = type(self._formatter)
+        fmt_format = getattr(fmt_type, "format", None)
+        fmt_with_mode = getattr(fmt_type, "format_with_mode", None)
+        fmt_parts = getattr(fmt_type, "format_parts", None)
         overrides_format_only = (
-            fmt_type.format is not PlainTextFormatter.format
-            and fmt_type.format_with_mode is PlainTextFormatter.format_with_mode
-            and fmt_type.format_parts is PlainTextFormatter.format_parts
+            fmt_format is not PlainTextFormatter.format
+            and fmt_with_mode in (None, PlainTextFormatter.format_with_mode)
+            and fmt_parts in (None, PlainTextFormatter.format_parts)
         )
         overrides_with_mode = (
-            hasattr(fmt_type, "format_with_mode")
-            and fmt_type.format_with_mode is not PlainTextFormatter.format_with_mode
-            and fmt_type.format_parts is PlainTextFormatter.format_parts
+            fmt_with_mode is not None
+            and fmt_with_mode is not PlainTextFormatter.format_with_mode
+            and fmt_parts in (None, PlainTextFormatter.format_parts)
         )
         if overrides_format_only:
             text, parse_mode = self._formatter.format(alert, config), None

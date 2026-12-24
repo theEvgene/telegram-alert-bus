@@ -251,6 +251,38 @@ class TestCompactAndLinks(unittest.TestCase):
         sender.send(alert)
         fake_client.send_text.assert_called_once_with("1", "REDACTED_BODY")
 
+    def test_duck_typed_formatter_with_format_and_split_only(self):
+        from datetime import UTC, datetime
+
+        from telegram_alert_bus.models import AlertStatus
+
+        class DuckFormatter:
+            def format(self, alert, config):
+                return f"DUCK:{alert.message}"
+
+            def split(self, text, limit=4096):
+                return [text]
+
+        fake_repo = MagicMock()
+        fake_repo.load.return_value = MachineConfig(device="dev", chat_id="1")
+        fake_secrets = MagicMock()
+        fake_secrets.get_bot_token.return_value = "123456789:AAABCDEFGHIJKLMNOPQRSTUVWXYZ123456"
+        fake_client = MagicMock()
+        sender = AlertSender(
+            config_repository=fake_repo,
+            secret_store=fake_secrets,
+            formatter=DuckFormatter(),
+            client_factory=lambda _: fake_client,
+        )
+        alert = Alert(
+            monitor_id="m1",
+            status=AlertStatus.INFO,
+            message="hello",
+            observed_at=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+        sender.send(alert)
+        fake_client.send_text.assert_called_once_with("1", "DUCK:hello")
+
     def test_compact_4079_go_keeps_link(self):
         from datetime import UTC, datetime
 
