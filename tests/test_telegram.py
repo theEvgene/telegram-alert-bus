@@ -87,4 +87,3 @@ def test_exhausted_retry_is_temporary_error() -> None:
         TelegramClient(
             "secret", retry_policy=RetryPolicy(()), opener=opener, sleeper=lambda _: None
         ).send_text("123", "hello")
-

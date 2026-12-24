@@ -35,7 +35,7 @@ def test_alert_rejects_unknown_fields() -> None:
     payload = valid_payload()
     payload["device"] = "must-be-local"
 
-    with pytest.raises(ValidationError, match="Unknown fields: device"):
+    with pytest.raises(ValidationError, match="Unknown fields are not allowed"):
         Alert.from_dict(payload)
 
 
@@ -45,4 +45,3 @@ def test_alert_requires_timezone() -> None:
 
     with pytest.raises(ValidationError, match="timezone"):
         Alert.from_dict(payload)
-
