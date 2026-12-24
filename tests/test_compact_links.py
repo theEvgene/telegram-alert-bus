@@ -350,6 +350,24 @@ class TestCompactAndLinks(unittest.TestCase):
         payload = json.loads(err.getvalue())
         self.assertEqual(payload["error_code"], "invalid_input")
 
+    def test_show_config_json_on_cp1252_strict_console(self):
+        from unittest.mock import patch
+
+        raw_buf = io.BytesIO()
+        cp1252_stdout = io.TextIOWrapper(raw_buf, encoding="cp1252", errors="strict")
+        with (
+            patch("telegram_alert_bus.cli.ConfigRepository") as mock_repo,
+            contextlib.redirect_stdout(cp1252_stdout),
+        ):
+            mock_repo.return_value.load.return_value = MachineConfig(device="DellЖ", chat_id="1")
+            mock_repo.return_value.path = "config.json"
+            rc = main(["show-config", "--json"])
+            cp1252_stdout.flush()
+        self.assertEqual(rc, 0)
+        payload = json.loads(raw_buf.getvalue().decode("cp1252"))
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["config"]["device"], "DellЖ")
+
     def test_compact_4079_go_keeps_link(self):
         from datetime import UTC, datetime
 

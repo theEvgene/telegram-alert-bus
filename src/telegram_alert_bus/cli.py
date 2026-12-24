@@ -223,7 +223,7 @@ def main(argv: list[str] | None = None) -> int:
         args = parser.parse_args(argv)
     except _HelpJsonExit as help_exc:
         print(
-            json.dumps(_parser_to_help_json(parser, help_exc.command), ensure_ascii=False, indent=2)
+            json.dumps(_parser_to_help_json(parser, help_exc.command), ensure_ascii=True, indent=2)
         )
         return EXIT_OK
     except _ArgparseError as exc:
@@ -337,11 +337,11 @@ def _show_config(*, as_json: bool = False) -> int:
         print(
             json.dumps(
                 {"ok": True, "config": config.to_dict(), "config_path": str(repository.path)},
-                ensure_ascii=False,
+                ensure_ascii=True,
             )
         )
     else:
-        print(json.dumps(config.to_dict(), ensure_ascii=False, indent=2))
+        print(json.dumps(config.to_dict(), ensure_ascii=True, indent=2))
         print(f"Config path: {repository.path}", file=sys.stderr)
     return EXIT_OK
 
@@ -377,7 +377,7 @@ def _send(
             print(
                 json.dumps(
                     {"ok": True, "dry_run": True, "compact": compact, "parts": len(parts)},
-                    ensure_ascii=False,
+                    ensure_ascii=True,
                 )
             )
         else:
@@ -386,7 +386,7 @@ def _send(
 
     part_count = AlertSender().send(alert, bot_token=bot_token)
     if as_json:
-        print(json.dumps({"ok": True, "dry_run": False, "parts": part_count}, ensure_ascii=False))
+        print(json.dumps({"ok": True, "dry_run": False, "parts": part_count}, ensure_ascii=True))
     else:
         print(f"Alert sent successfully ({part_count} Telegram message(s)).")
     return EXIT_OK
