@@ -170,3 +170,12 @@ python -m pytest
 ## Лицензия
 
 MIT
+
+
+## Agent-First Workflows (`feat/6`)
+
+- **Machine-readable help**: `telegram-alert --help-json` or `telegram-alert send --help-json`
+- **Compact headerless delivery with safe links**: `telegram-alert send --compact --json`
+- **Dry-run validation**: `telegram-alert send --compact --dry-run --json`
+- **Verified config state**: `telegram-alert show-config --json`
+- **Minimal affected tests**: `python scripts/select_affected_tests.py --base main`

@@ -29,12 +29,14 @@ from telegram_alert_bus.service import AlertSender
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="telegram-alert")
-    subparsers = parser.add_subparsers(dest="command", required=True)
+    parser = argparse.ArgumentParser(prog="telegram-alert", description="One-shot Telegram alert bus CLI")
+    parser.add_argument("--help-json", action="store_true", help="Print machine-readable CLI schema as JSON and exit")
+    subparsers = parser.add_subparsers(dest="command", required=False)
 
     configure = subparsers.add_parser("configure", help="Configure this device")
     configure.add_argument("--device", required=True, help="Device label shown in alerts")
     configure.add_argument("--chat-id", required=True, help="Telegram destination chat ID")
+    configure.add_argument("--help-json", action="store_true", help="Print machine-readable schema for configure")
 
     send = subparsers.add_parser("send", help="Read one JSON alert and send it")
     send.add_argument(
@@ -52,37 +54,129 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Send headerless message and allow optional links array in stdin JSON",
     )
+    send.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Validate configuration, secret presence, and alert JSON without sending to Telegram",
+    )
+    send.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit structured JSON output on stdout/stderr",
+    )
+    send.add_argument("--help-json", action="store_true", help="Print machine-readable schema for send")
 
-    subparsers.add_parser("show-config", help="Show non-secret device configuration")
+    show_cfg = subparsers.add_parser("show-config", help="Show non-secret device configuration")
+    show_cfg.add_argument("--json", action="store_true", help="Emit structured JSON output")
+    show_cfg.add_argument("--help-json", action="store_true", help="Print machine-readable schema for show-config")
     return parser
 
 
+def _parser_to_help_json(parser: argparse.ArgumentParser, command: str | None = None) -> dict[str, object]:
+    """Build single-source machine-readable help from argparse parser."""
+    intents = {
+        "configure": "Persist device label, chat_id, and keyring bot token",
+        "send": "Validate and deliver one JSON alert (supports --compact, --dry-run, --json)",
+        "show-config": "Inspect non-secret persisted device configuration",
+    }
+    subparsers_action = next(
+        (a for a in parser._actions if isinstance(a, argparse._SubParsersAction)),
+        None,
+    )
+    if command and subparsers_action and command in subparsers_action.choices:
+        sub = subparsers_action.choices[command]
+        return {
+            "schema": "telegram-alert-help/1",
+            "command": command,
+            "intent": intents.get(command, ""),
+            "options": [
+                {
+                    "flags": list(a.option_strings),
+                    "dest": a.dest,
+                    "required": bool(getattr(a, "required", False)),
+                    "help": a.help or "",
+                }
+                for a in sub._actions
+                if a.option_strings and a.dest != "help"
+            ],
+        }
+    commands = {}
+    if subparsers_action:
+        for name, sub in subparsers_action.choices.items():
+            commands[name] = {
+                "intent": intents.get(name, ""),
+                "options": [list(a.option_strings) for a in sub._actions if a.option_strings and a.dest != "help"],
+            }
+    return {
+        "schema": "telegram-alert-help/1",
+        "prog": parser.prog,
+        "description": parser.description or "",
+        "commands": commands,
+        "exit_codes": {
+            "0": "ok",
+            "2": "invalid_input",
+            "3": "configuration_error",
+            "4": "telegram_permanent_error",
+            "5": "telegram_temporary_error",
+            "6": "internal_error",
+        },
+    }
+
+
+def _emit_error(exc: Exception, *, code: str, recovery: str, as_json: bool) -> None:
+    if as_json:
+        print(
+            json.dumps(
+                {"ok": False, "error_code": code, "message": str(exc), "recovery": recovery},
+                ensure_ascii=False,
+            ),
+            file=sys.stderr,
+        )
+    else:
+        print(f"{code}: {exc} (recovery: {recovery})", file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if getattr(args, "help_json", False) or args.command is None:
+        if getattr(args, "help_json", False):
+            print(json.dumps(_parser_to_help_json(parser, args.command), ensure_ascii=False, indent=2))
+            return EXIT_OK
+        parser.print_help()
+        return EXIT_INVALID_INPUT
+
+    as_json = bool(getattr(args, "json", False))
     try:
         if args.command == "configure":
             return _configure(args.device, args.chat_id)
         if args.command == "show-config":
-            return _show_config()
+            return _show_config(as_json=as_json)
         if args.command == "send":
-            return _send(args.file, args.bot_token, compact=args.compact)
+            return _send(
+                args.file,
+                args.bot_token,
+                compact=args.compact,
+                dry_run=args.dry_run,
+                as_json=as_json,
+            )
     except ValidationError as exc:
-        print(f"Invalid input: {exc}", file=sys.stderr)
+        _emit_error(exc, code="invalid_input", recovery="Fix JSON fields or URL scheme and retry", as_json=as_json)
         return EXIT_INVALID_INPUT
     except (ConfigurationError, SecretStorageError) as exc:
-        print(f"Configuration error: {exc}", file=sys.stderr)
+        _emit_error(exc, code="configuration_error", recovery="Run 'telegram-alert configure --device <name> --chat-id <id>'", as_json=as_json)
         return EXIT_CONFIGURATION
     except TelegramPermanentError as exc:
-        print(f"Telegram rejected the alert: {exc}", file=sys.stderr)
+        _emit_error(exc, code="telegram_permanent_error", recovery="Check chat_id and bot token permissions", as_json=as_json)
         return EXIT_TELEGRAM_PERMANENT
     except TelegramTemporaryError as exc:
-        print(f"Telegram is temporarily unavailable: {exc}", file=sys.stderr)
+        _emit_error(exc, code="telegram_temporary_error", recovery="Retry after transient network or rate-limit delay", as_json=as_json)
         return EXIT_TELEGRAM_TEMPORARY
     except (OSError, json.JSONDecodeError) as exc:
-        print(f"Cannot read alert JSON: {exc}", file=sys.stderr)
+        _emit_error(exc, code="invalid_input", recovery="Provide valid UTF-8 JSON via stdin or --file", as_json=as_json)
         return EXIT_INVALID_INPUT
     except Exception as exc:  # Defensive CLI boundary; never expose secrets.
-        print(f"Unexpected sender error: {type(exc).__name__}: {exc}", file=sys.stderr)
+        _emit_error(exc, code="internal_error", recovery="Inspect redacted diagnostics and retry", as_json=as_json)
         return EXIT_INTERNAL
     return EXIT_INTERNAL
 
@@ -101,15 +195,30 @@ def _configure(device: str, chat_id: str) -> int:
     return EXIT_OK
 
 
-def _show_config() -> int:
+def _show_config(*, as_json: bool = False) -> int:
     repository = ConfigRepository()
     config = repository.load()
-    print(json.dumps(config.to_dict(), ensure_ascii=False, indent=2))
-    print(f"Config path: {repository.path}", file=sys.stderr)
+    if as_json:
+        print(
+            json.dumps(
+                {"ok": True, "config": config.to_dict(), "config_path": str(repository.path)},
+                ensure_ascii=False,
+            )
+        )
+    else:
+        print(json.dumps(config.to_dict(), ensure_ascii=False, indent=2))
+        print(f"Config path: {repository.path}", file=sys.stderr)
     return EXIT_OK
 
 
-def _send(path: Path | None, bot_token: str | None = None, *, compact: bool = False) -> int:
+def _send(
+    path: Path | None,
+    bot_token: str | None = None,
+    *,
+    compact: bool = False,
+    dry_run: bool = False,
+    as_json: bool = False,
+) -> int:
     stream: TextIO
     if path is None:
         if sys.stdin.isatty():
@@ -121,8 +230,21 @@ def _send(path: Path | None, bot_token: str | None = None, *, compact: bool = Fa
             payload = json.load(file)
 
     alert = Alert.from_dict(payload, compact=compact)
+    if dry_run:
+        ConfigRepository().load()
+        token = bot_token if bot_token is not None else SystemKeyringSecretStore().get_bot_token()
+        validate_bot_token(token)
+        if as_json:
+            print(json.dumps({"ok": True, "dry_run": True, "compact": compact, "parts": 1}, ensure_ascii=False))
+        else:
+            print("Dry-run validation passed (no message sent).")
+        return EXIT_OK
+
     part_count = AlertSender().send(alert, bot_token=bot_token)
-    print(f"Alert sent successfully ({part_count} Telegram message(s)).")
+    if as_json:
+        print(json.dumps({"ok": True, "dry_run": False, "parts": part_count}, ensure_ascii=False))
+    else:
+        print(f"Alert sent successfully ({part_count} Telegram message(s)).")
     return EXIT_OK
 
 

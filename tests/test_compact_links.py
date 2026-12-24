@@ -67,3 +67,50 @@ class TestCompactAndLinks(unittest.TestCase):
         self.assertEqual(client.send_text.call_count, 2)
         self.assertNotIn("reply_to_message_id", client.send_text.call_args_list[0].kwargs)
         self.assertEqual(client.send_text.call_args_list[1].kwargs["reply_to_message_id"], 101)
+
+
+    def test_help_json_root_and_subcommand(self):
+        import contextlib
+        import io
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = main(["--help-json"])
+        self.assertEqual(rc, 0)
+        root = json.loads(buf.getvalue())
+        self.assertEqual(root["schema"], "telegram-alert-help/1")
+        self.assertIn("send", root["commands"])
+
+        buf2 = io.StringIO()
+        with contextlib.redirect_stdout(buf2):
+            rc2 = main(["send", "--help-json"])
+        self.assertEqual(rc2, 0)
+        sub = json.loads(buf2.getvalue())
+        self.assertEqual(sub["command"], "send")
+        self.assertTrue(any("--compact" in opt["flags"] for opt in sub["options"]))
+
+    def test_send_json_error_has_recovery(self):
+        import contextlib
+        import io
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "bad.json"
+            bad.write_text('{"monitor_id": "m1"}', encoding="utf-8")
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = main(["send", "--file", str(bad), "--json"])
+            self.assertNotEqual(rc, 0)
+            payload = json.loads(err.getvalue())
+            self.assertFalse(payload["ok"])
+            self.assertEqual(payload["error_code"], "invalid_input")
+            self.assertTrue(payload["recovery"])
+
+    def test_minimal_affected_selector(self):
+        from scripts.select_affected_tests import select_tests
+
+        self.assertEqual(
+            select_tests(["src/telegram_alert_bus/formatter.py"]),
+            ["tests/test_compact_links.py", "tests/test_formatter.py"],
+        )
