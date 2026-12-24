@@ -124,6 +124,10 @@ class MachineConfig:
 def _non_empty_string(value: Any, field: str, max_length: int) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValidationError(f"{field} must be a non-empty string")
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise ValidationError(f"{field} contains invalid Unicode surrogate") from exc
     result = value.strip()
     if len(result) > max_length:
         raise ValidationError(f"{field} must not exceed {max_length} characters")

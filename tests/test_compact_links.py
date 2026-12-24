@@ -283,6 +283,32 @@ class TestCompactAndLinks(unittest.TestCase):
         sender.send(alert)
         fake_client.send_text.assert_called_once_with("1", "DUCK:hello")
 
+    def test_unpaired_surrogate_rejected(self):
+        with self.assertRaises(ValidationError):
+            Alert.from_dict(
+                {
+                    "monitor_id": "m1",
+                    "status": "info",
+                    "message": "bad \ud800 surrogate",
+                    "observed_at": "2026-01-01T00:00:00Z",
+                }
+            )
+
+    def test_invalid_utf8_file_maps_to_invalid_input_without_leak(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "bad.bin"
+            bad.write_bytes(b"\xff\xfeSECRET_BYTES")
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = main(["send", "--file", str(bad), "--json"])
+            self.assertEqual(rc, 2)
+            payload = json.loads(err.getvalue())
+            self.assertEqual(payload["error_code"], "invalid_input")
+            self.assertNotIn("SECRET_BYTES", err.getvalue())
+
     def test_compact_4079_go_keeps_link(self):
         from datetime import UTC, datetime
 

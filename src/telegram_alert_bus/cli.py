@@ -290,9 +290,14 @@ def main(argv: list[str] | None = None) -> int:
             bot_token=bot_token,
         )
         return EXIT_TELEGRAM_TEMPORARY
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        safe_exc: Exception = (
+            ValidationError("Input is not valid UTF-8 JSON")
+            if isinstance(exc, UnicodeDecodeError)
+            else exc
+        )
         _emit_error(
-            exc,
+            safe_exc,
             code="invalid_input",
             recovery="Provide valid UTF-8 JSON via stdin or --file",
             as_json=as_json,
