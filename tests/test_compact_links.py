@@ -309,6 +309,47 @@ class TestCompactAndLinks(unittest.TestCase):
             self.assertEqual(payload["error_code"], "invalid_input")
             self.assertNotIn("SECRET_BYTES", err.getvalue())
 
+    def test_compact_preserves_surrounding_whitespace_and_rejects_blank(self):
+        alert = Alert.from_dict(
+            {
+                "monitor_id": "m1",
+                "status": "info",
+                "message": "  hello\n",
+                "observed_at": "2026-01-01T00:00:00Z",
+            },
+            compact=True,
+        )
+        self.assertEqual(alert.message, "  hello\n")
+        with self.assertRaises(ValidationError):
+            Alert.from_dict(
+                {
+                    "monitor_id": "m1",
+                    "status": "info",
+                    "message": "   \n\t ",
+                    "observed_at": "2026-01-01T00:00:00Z",
+                },
+                compact=True,
+            )
+
+    def test_stdin_buffer_strict_utf8_on_cp1252_and_invalid_utf8(self):
+        import sys
+        from unittest.mock import patch
+
+        class FakeStdin:
+            def __init__(self, data: bytes) -> None:
+                self.buffer = io.BytesIO(data)
+
+            def isatty(self) -> bool:
+                return False
+
+        bad_stdin = FakeStdin(b"\xff\xfe")
+        err = io.StringIO()
+        with patch.object(sys, "stdin", bad_stdin), contextlib.redirect_stderr(err):
+            rc = main(["send", "--json"])
+        self.assertEqual(rc, 2)
+        payload = json.loads(err.getvalue())
+        self.assertEqual(payload["error_code"], "invalid_input")
+
     def test_compact_4079_go_keeps_link(self):
         from datetime import UTC, datetime
 

@@ -67,7 +67,12 @@ class Alert:
             raise ValidationError(f"Unknown fields: {', '.join(unknown)}")
 
         monitor_id = _non_empty_string(value["monitor_id"], "monitor_id", max_length=100)
-        message = _non_empty_string(value["message"], "message", max_length=100_000)
+        message = _non_empty_string(
+            value["message"],
+            "message",
+            max_length=100_000,
+            preserve_whitespace=compact,
+        )
 
         try:
             status = AlertStatus(value["status"])
@@ -121,14 +126,20 @@ class MachineConfig:
         return {"device": self.device, "chat_id": self.chat_id}
 
 
-def _non_empty_string(value: Any, field: str, max_length: int) -> str:
+def _non_empty_string(
+    value: Any,
+    field: str,
+    max_length: int,
+    *,
+    preserve_whitespace: bool = False,
+) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValidationError(f"{field} must be a non-empty string")
     try:
         value.encode("utf-8")
     except UnicodeEncodeError as exc:
         raise ValidationError(f"{field} contains invalid Unicode surrogate") from exc
-    result = value.strip()
+    result = value if preserve_whitespace else value.strip()
     if len(result) > max_length:
         raise ValidationError(f"{field} must not exceed {max_length} characters")
     return result

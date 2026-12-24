@@ -207,7 +207,7 @@ def _emit_error(
         print(
             json.dumps(
                 {"ok": False, "error_code": code, "message": safe_msg, "recovery": recovery},
-                ensure_ascii=False,
+                ensure_ascii=True,
             ),
             file=sys.stderr,
         )
@@ -358,8 +358,12 @@ def _send(
     if path is None:
         if sys.stdin.isatty():
             raise ValidationError("Pass JSON through standard input or use --file")
-        stream = sys.stdin
-        payload = json.load(stream)
+        if hasattr(sys.stdin, "buffer") and sys.stdin.buffer is not None:
+            raw_bytes = sys.stdin.buffer.read()
+            payload = json.loads(raw_bytes.decode("utf-8"))
+        else:
+            stream = sys.stdin
+            payload = json.load(stream)
     else:
         with path.open(encoding="utf-8") as file:
             payload = json.load(file)
