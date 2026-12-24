@@ -28,7 +28,7 @@ from telegram_alert_bus.models import Alert, MachineConfig
 from telegram_alert_bus.secrets import SystemKeyringSecretStore, validate_bot_token
 from telegram_alert_bus.service import AlertSender
 
-_TOKEN_RE = re.compile(r"(?:bot)?\d+:[A-Za-z0-9_-]+")
+_TOKEN_RE = re.compile(r"(?:bot)?\d+(?::[A-Za-z0-9_-]+)+")
 
 
 class _ArgparseError(Exception):
@@ -188,10 +188,10 @@ def _parser_to_help_json(
 
 
 def _redact_tokens(message: str, bot_token: str | None = None) -> str:
-    redacted = _TOKEN_RE.sub("bot<REDACTED>", message)
+    redacted = message
     if bot_token:
         redacted = redacted.replace(bot_token, "<REDACTED>")
-    return redacted
+    return _TOKEN_RE.sub("bot<REDACTED>", redacted)
 
 
 def _emit_error(

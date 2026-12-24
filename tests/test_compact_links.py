@@ -400,6 +400,27 @@ class TestCompactAndLinks(unittest.TestCase):
         self.assertEqual(payload["changed"], ["docs/Ж.md"])
         self.assertEqual(payload["targets"], [])
 
+    def test_redacts_42_prefixed_and_nested_tokens(self):
+        from telegram_alert_bus.cli import _redact_tokens
+
+        self.assertNotIn(
+            "SECRET", _redact_tokens("err 42:123456:SECRET", bot_token="123456:SECRET")
+        )
+        self.assertNotIn("SECRET", _redact_tokens("err 42:123456:SECRET"))
+
+    def test_explicit_links_null_rejected(self):
+        with self.assertRaises(ValidationError):
+            Alert.from_dict(
+                {
+                    "monitor_id": "m1",
+                    "status": "info",
+                    "message": "hi",
+                    "observed_at": "2026-01-01T00:00:00Z",
+                    "links": None,
+                },
+                compact=True,
+            )
+
     def test_compact_4079_go_keeps_link(self):
         from datetime import UTC, datetime
 

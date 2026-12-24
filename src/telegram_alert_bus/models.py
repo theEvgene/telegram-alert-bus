@@ -96,9 +96,9 @@ class Alert:
         if observed_at.tzinfo is None:
             raise ValidationError("observed_at must include a timezone offset")
 
-        raw_links = value.get("links")
         links: tuple[LinkSpec, ...] = ()
-        if raw_links is not None:
+        if "links" in value:
+            raw_links = value["links"]
             if not isinstance(raw_links, list):
                 raise ValidationError("links must be a JSON array")
             links = tuple(LinkSpec.from_dict(item) for item in raw_links)
