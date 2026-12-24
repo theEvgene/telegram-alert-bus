@@ -28,20 +28,28 @@ class AlertSender:
         self._formatter = formatter or PlainTextFormatter()
         self._client_factory = client_factory
 
-    def send(self, alert: Alert, *, bot_token: str | None = None) -> int:
+    def prepare_parts(self, alert: Alert) -> tuple[str, list[str], str | None]:
+        """Load config and render/split alert parts without sending."""
         config = self._config_repository.load()
+        limit = TELEGRAM_TEXT_LIMIT - 16
+        if hasattr(self._formatter, "format_parts"):
+            parts, parse_mode = self._formatter.format_parts(alert, config, limit=limit)
+        elif hasattr(self._formatter, "format_with_mode"):
+            text, parse_mode = self._formatter.format_with_mode(alert, config)
+            parts = self._formatter.split(text, limit=limit)
+        else:
+            text, parse_mode = self._formatter.format(alert, config), None
+            parts = self._formatter.split(text, limit=limit)
+        return config.chat_id, parts, parse_mode
+
+    def send(self, alert: Alert, *, bot_token: str | None = None) -> int:
         resolved_bot_token = (
             bot_token if bot_token is not None else self._secret_store.get_bot_token()
         )
         resolved_bot_token = validate_bot_token(resolved_bot_token)
+        chat_id, parts, parse_mode = self.prepare_parts(alert)
         client = self._client_factory(resolved_bot_token)
 
-        if hasattr(self._formatter, "format_with_mode"):
-            text, parse_mode = self._formatter.format_with_mode(alert, config)
-        else:
-            text, parse_mode = self._formatter.format(alert, config), None
-        # Reserve enough room for a multipart prefix such as "[12/12] ".
-        parts = self._formatter.split(text, limit=TELEGRAM_TEXT_LIMIT - 16)
         reply_to_message_id: int | None = None
         for index, part in enumerate(parts, start=1):
             if len(parts) > 1:
@@ -52,5 +60,5 @@ class AlertSender:
                 kwargs["parse_mode"] = parse_mode
             if reply_to_message_id is not None:
                 kwargs["reply_to_message_id"] = reply_to_message_id
-            reply_to_message_id = client.send_text(config.chat_id, part, **kwargs)
+            reply_to_message_id = client.send_text(chat_id, part, **kwargs)
         return len(parts)

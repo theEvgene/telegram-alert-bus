@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import timedelta, timezone
 import html
+import re
+from datetime import timedelta, timezone
 
 from telegram_alert_bus.models import Alert, AlertStatus, LinkSpec, MachineConfig
 
@@ -40,6 +41,23 @@ class PlainTextFormatter:
             header = html.escape(header, quote=False)
         return f"{header}{body}", parse_mode
 
+    def format_parts(
+        self, alert: Alert, config: MachineConfig, limit: int = TELEGRAM_TEXT_LIMIT - 16
+    ) -> tuple[list[str], str | None]:
+        """Split plain text before rendering HTML links so entities are never torn."""
+        parse_mode: str | None = "HTML" if alert.links else None
+        if alert.compact:
+            plain_parts = self.split(alert.message, limit=limit)
+        else:
+            icon = STATUS_ICONS[alert.status]
+            timestamp = alert.observed_at.astimezone(MOSCOW_TIMEZONE).strftime("%H:%M %d.%m.%Y")
+            header = f"{icon} {alert.monitor_id} · {config.device}\n{timestamp}\n\n"
+            plain_parts = self.split(f"{header}{alert.message}", limit=limit)
+
+        if parse_mode == "HTML":
+            return [_render_html_links(part, alert.links) for part in plain_parts], parse_mode
+        return plain_parts, parse_mode
+
     def split(self, text: str, limit: int = TELEGRAM_TEXT_LIMIT) -> list[str]:
         if limit < 32:
             raise ValueError("Message limit is too small")
@@ -55,19 +73,35 @@ class PlainTextFormatter:
             split_at = remaining.rfind("\n", 0, limit + 1)
             if split_at < limit // 2:
                 split_at = remaining.rfind(" ", 0, limit + 1)
-            if split_at < limit // 2:
-                split_at = limit
-            parts.append(remaining[:split_at].rstrip())
-            remaining = remaining[split_at:].lstrip()
+            if split_at < limit // 2 or split_at == 0:
+                parts.append(remaining[:limit])
+                remaining = remaining[limit:]
+            else:
+                parts.append(remaining[:split_at])
+                remaining = remaining[split_at + 1 :]
         return parts
 
 
 def _render_html_links(text: str, links: tuple[LinkSpec, ...]) -> str:
-    """Escape plain text for Telegram HTML and replace exact label occurrences with safe <a> tags."""
-    escaped = html.escape(text, quote=False)
+    """Escape plain text for Telegram HTML and replace labels in a single pass."""
+    if not links:
+        return html.escape(text, quote=False)
+
+    label_to_anchor: dict[str, str] = {}
     for link in links:
-        escaped_label = html.escape(link.label, quote=False)
-        escaped_url = html.escape(link.url, quote=True)
-        anchor = f'<a href="{escaped_url}">{escaped_label}</a>'
-        escaped = escaped.replace(escaped_label, anchor)
-    return escaped
+        if link.label not in label_to_anchor:
+            escaped_label = html.escape(link.label, quote=False)
+            escaped_url = html.escape(link.url, quote=True)
+            label_to_anchor[link.label] = f'<a href="{escaped_url}">{escaped_label}</a>'
+
+    pattern = re.compile("|".join(re.escape(label) for label in label_to_anchor))
+    out: list[str] = []
+    last_end = 0
+    for match in pattern.finditer(text):
+        if match.start() > last_end:
+            out.append(html.escape(text[last_end : match.start()], quote=False))
+        out.append(label_to_anchor[match.group(0)])
+        last_end = match.end()
+    if last_end < len(text):
+        out.append(html.escape(text[last_end:], quote=False))
+    return "".join(out)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import unittest
 from unittest.mock import MagicMock
@@ -68,7 +70,6 @@ class TestCompactAndLinks(unittest.TestCase):
         self.assertNotIn("reply_to_message_id", client.send_text.call_args_list[0].kwargs)
         self.assertEqual(client.send_text.call_args_list[1].kwargs["reply_to_message_id"], 101)
 
-
     def test_help_json_root_and_subcommand(self):
         import contextlib
         import io
@@ -112,5 +113,100 @@ class TestCompactAndLinks(unittest.TestCase):
 
         self.assertEqual(
             select_tests(["src/telegram_alert_bus/formatter.py"]),
-            ["tests/test_compact_links.py", "tests/test_formatter.py"],
+            ["tests/test_compact_links.py", "tests/test_formatter.py", "tests/test_service.py"],
         )
+        self.assertEqual(
+            select_tests(["src/telegram_alert_bus/secrets.py"]),
+            ["tests/test_cli.py", "tests/test_secrets.py"],
+        )
+        self.assertEqual(select_tests(["docs/agent-first.md"]), [])
+
+    def test_single_pass_link_rendering_no_html_rewrite(self):
+        from datetime import UTC, datetime
+
+        from telegram_alert_bus.formatter import PlainTextFormatter
+        from telegram_alert_bus.models import Alert, AlertStatus, LinkSpec, MachineConfig
+
+        formatter = PlainTextFormatter()
+        alert = Alert(
+            monitor_id="m1",
+            status=AlertStatus.INFO,
+            message="Go to example",
+            observed_at=datetime(2026, 1, 1, tzinfo=UTC),
+            compact=True,
+            links=(
+                LinkSpec("Go", "https://example.com"),
+                LinkSpec("example", "https://other.com"),
+            ),
+        )
+        parts, mode = formatter.format_parts(alert, MachineConfig(device="dev", chat_id="1"))
+        self.assertEqual(mode, "HTML")
+        self.assertEqual(
+            parts,
+            ['<a href="https://example.com">Go</a> to <a href="https://other.com">example</a>'],
+        )
+
+    def test_unicode_split_before_links_4075x_go(self):
+        from datetime import UTC, datetime
+
+        from telegram_alert_bus.formatter import PlainTextFormatter
+        from telegram_alert_bus.models import Alert, AlertStatus, LinkSpec, MachineConfig
+
+        formatter = PlainTextFormatter()
+        alert = Alert(
+            monitor_id="m1",
+            status=AlertStatus.INFO,
+            message=("x" * 4075) + " Go",
+            observed_at=datetime(2026, 1, 1, tzinfo=UTC),
+            compact=True,
+            links=(LinkSpec("Go", "https://example.com"),),
+        )
+        parts, mode = formatter.format_parts(
+            alert, MachineConfig(device="dev", chat_id="1"), limit=4076
+        )
+        self.assertEqual(mode, "HTML")
+        self.assertEqual(len(parts), 2)
+        self.assertEqual(parts[0], "x" * 4075)
+        self.assertEqual(parts[1], '<a href="https://example.com">Go</a>')
+
+    def test_root_help_json_send_never_sends(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = main(["--help-json", "send"])
+        self.assertEqual(rc, 0)
+        payload = json.loads(out.getvalue())
+        self.assertEqual(payload["schema"], "telegram-alert-help/1")
+
+    def test_configure_help_json_without_args(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = main(["configure", "--help-json"])
+        self.assertEqual(rc, 0)
+        payload = json.loads(out.getvalue())
+        self.assertEqual(payload["command"], "configure")
+
+    def test_json_argparse_error(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc = main(["send", "--unknown-flag", "--json"])
+        self.assertEqual(rc, 2)
+        payload = json.loads(err.getvalue())
+        self.assertFalse(payload["ok"])
+        self.assertEqual(payload["error_code"], "invalid_input")
+
+    def test_exception_token_redaction(self):
+        from telegram_alert_bus.cli import _emit_error
+
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            _emit_error(
+                RuntimeError(
+                    "POST https://api.telegram.org/bot123456:ABC-DEF_ghi/sendMessage failed"
+                ),
+                code="internal_error",
+                recovery="retry",
+                as_json=True,
+                bot_token="123456:ABC-DEF_ghi",
+            )
+        self.assertNotIn("123456:ABC-DEF_ghi", err.getvalue())
+        self.assertIn("REDACTED", err.getvalue())
