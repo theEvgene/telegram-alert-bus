@@ -24,8 +24,9 @@ class FakeClient:
     def __init__(self) -> None:
         self.sent = []
 
-    def send_text(self, chat_id: str, text: str) -> None:
+    def send_text(self, chat_id: str, text: str, **kwargs: object) -> int:
         self.sent.append((chat_id, text))
+        return len(self.sent)
 
 
 def test_service_coordinates_dependencies() -> None:

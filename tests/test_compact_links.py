@@ -421,6 +421,57 @@ class TestCompactAndLinks(unittest.TestCase):
                 compact=True,
             )
 
+    def test_overlapping_explicit_and_regex_token_union_redacted(self):
+        from telegram_alert_bus.cli import _redact_tokens
+
+        redacted = _redact_tokens(
+            "42:123456:SECRET_ABCDEFGHIJKLMNOPQRST",
+            bot_token="123456",
+        )
+        self.assertEqual(redacted, "<REDACTED>")
+
+    def test_unknown_keys_not_echoed_in_validation_error(self):
+        with self.assertRaises(ValidationError) as ctx:
+            Alert.from_dict(
+                {
+                    "monitor_id": "m1",
+                    "status": "info",
+                    "message": "hi",
+                    "observed_at": "2026-01-01T00:00:00Z",
+                    "secret_key_123456": "x",
+                }
+            )
+        self.assertNotIn("secret_key_123456", str(ctx.exception))
+
+    def test_multipart_aborts_on_invalid_message_id_without_retry(self):
+        from datetime import UTC, datetime
+
+        from telegram_alert_bus.errors import TelegramPermanentError
+        from telegram_alert_bus.models import AlertStatus
+
+        for bad_id in (None, 0, True):
+            fake_repo = MagicMock()
+            fake_repo.load.return_value = MachineConfig(device="dev", chat_id="1")
+            fake_secrets = MagicMock()
+            fake_secrets.get_bot_token.return_value = "123456789:AAABCDEFGHIJKLMNOPQRSTUVWXYZ123456"
+            fake_client = MagicMock()
+            fake_client.send_text.return_value = bad_id
+            sender = AlertSender(
+                config_repository=fake_repo,
+                secret_store=fake_secrets,
+                client_factory=lambda _, c=fake_client: c,
+            )
+            alert = Alert(
+                monitor_id="m1",
+                status=AlertStatus.INFO,
+                message="x" * 5000,
+                observed_at=datetime(2026, 1, 1, tzinfo=UTC),
+                compact=True,
+            )
+            with self.assertRaises(TelegramPermanentError):
+                sender.send(alert)
+            self.assertEqual(fake_client.send_text.call_count, 1)
+
     def test_compact_4079_go_keeps_link(self):
         from datetime import UTC, datetime
 

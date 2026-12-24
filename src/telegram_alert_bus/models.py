@@ -24,7 +24,7 @@ class LinkSpec:
             raise ValidationError("Each link must be a JSON object")
         unknown = sorted(value.keys() - {"label", "url"})
         if unknown:
-            raise ValidationError(f"Unknown link fields: {', '.join(unknown)}")
+            raise ValidationError(f"Unknown link fields are not allowed (count={len(unknown)})")
         label = _non_empty_string(value.get("label"), "links[].label", max_length=500)
         url = _non_empty_string(
             value.get("url"),
@@ -72,7 +72,7 @@ class Alert:
         if missing:
             raise ValidationError(f"Missing fields: {', '.join(missing)}")
         if unknown:
-            raise ValidationError(f"Unknown fields: {', '.join(unknown)}")
+            raise ValidationError(f"Unknown fields are not allowed (count={len(unknown)})")
 
         monitor_id = _non_empty_string(value["monitor_id"], "monitor_id", max_length=100)
         message = _non_empty_string(
@@ -124,7 +124,9 @@ class MachineConfig:
             raise ValidationError("Configuration must be a JSON object")
         unknown = sorted(value.keys() - {"device", "chat_id"})
         if unknown:
-            raise ValidationError(f"Unknown configuration fields: {', '.join(unknown)}")
+            raise ValidationError(
+                f"Unknown configuration fields are not allowed (count={len(unknown)})"
+            )
         return cls(
             device=_non_empty_string(value.get("device"), "device", max_length=100),
             chat_id=_non_empty_string(value.get("chat_id"), "chat_id", max_length=100),

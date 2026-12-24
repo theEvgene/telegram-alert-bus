@@ -188,10 +188,33 @@ def _parser_to_help_json(
 
 
 def _redact_tokens(message: str, bot_token: str | None = None) -> str:
-    redacted = message
+    spans: list[tuple[int, int]] = [(m.start(), m.end()) for m in _TOKEN_RE.finditer(message)]
     if bot_token:
-        redacted = redacted.replace(bot_token, "<REDACTED>")
-    return _TOKEN_RE.sub("bot<REDACTED>", redacted)
+        start = 0
+        while True:
+            idx = message.find(bot_token, start)
+            if idx == -1:
+                break
+            spans.append((idx, idx + len(bot_token)))
+            start = idx + 1
+    if not spans:
+        return message
+    spans.sort()
+    merged: list[tuple[int, int]] = [spans[0]]
+    for s, e in spans[1:]:
+        prev_s, prev_e = merged[-1]
+        if s <= prev_e:
+            merged[-1] = (prev_s, max(prev_e, e))
+        else:
+            merged.append((s, e))
+    out: list[str] = []
+    last = 0
+    for s, e in merged:
+        out.append(message[last:s])
+        out.append("<REDACTED>")
+        last = e
+    out.append(message[last:])
+    return "".join(out)
 
 
 def _emit_error(

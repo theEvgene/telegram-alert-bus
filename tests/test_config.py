@@ -39,5 +39,5 @@ def test_config_rejects_accidentally_stored_token(tmp_path: Path) -> None:
         encoding="utf-8",
     )
 
-    with pytest.raises(ConfigurationError, match="Unknown configuration fields: bot_token"):
+    with pytest.raises(ConfigurationError, match="Unknown configuration fields are not allowed"):
         ConfigRepository(path).load()

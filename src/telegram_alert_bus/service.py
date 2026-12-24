@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from telegram_alert_bus.config import ConfigRepository
+from telegram_alert_bus.errors import TelegramPermanentError
 from telegram_alert_bus.formatter import TELEGRAM_TEXT_LIMIT, PlainTextFormatter
 from telegram_alert_bus.models import Alert
 from telegram_alert_bus.secrets import (
@@ -77,5 +78,14 @@ class AlertSender:
                 kwargs["parse_mode"] = parse_mode
             if reply_to_message_id is not None:
                 kwargs["reply_to_message_id"] = reply_to_message_id
-            reply_to_message_id = client.send_text(chat_id, part, **kwargs)
+            sent_id = client.send_text(chat_id, part, **kwargs)
+            if (
+                len(parts) > 1
+                and index < len(parts)
+                and (isinstance(sent_id, bool) or not isinstance(sent_id, int) or sent_id <= 0)
+            ):
+                raise TelegramPermanentError(
+                    f"Telegram did not return a valid message_id for chunk {index}/{len(parts)}"
+                )
+            reply_to_message_id = sent_id
         return len(parts)
