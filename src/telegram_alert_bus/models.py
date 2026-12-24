@@ -6,8 +6,32 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from typing import Any
+from urllib.parse import urlparse
 
 from telegram_alert_bus.errors import ValidationError
+
+
+ALLOWED_LINK_SCHEMES = frozenset({"http", "https"})
+
+
+@dataclass(frozen=True, slots=True)
+class LinkSpec:
+    label: str
+    url: str
+
+    @classmethod
+    def from_dict(cls, value: dict[str, Any]) -> LinkSpec:
+        if not isinstance(value, dict):
+            raise ValidationError("Each link must be a JSON object")
+        unknown = sorted(value.keys() - {"label", "url"})
+        if unknown:
+            raise ValidationError(f"Unknown link fields: {', '.join(unknown)}")
+        label = _non_empty_string(value.get("label"), "links[].label", max_length=500)
+        url = _non_empty_string(value.get("url"), "links[].url", max_length=2048)
+        parsed = urlparse(url)
+        if parsed.scheme.lower() not in ALLOWED_LINK_SCHEMES or not parsed.netloc:
+            raise ValidationError("links[].url must be an http:// or https:// URL")
+        return cls(label=label, url=url)
 
 
 class AlertStatus(StrEnum):
@@ -23,15 +47,18 @@ class Alert:
     status: AlertStatus
     observed_at: datetime
     message: str
+    links: tuple[LinkSpec, ...] = ()
+    compact: bool = False
 
     @classmethod
-    def from_dict(cls, value: dict[str, Any]) -> Alert:
+    def from_dict(cls, value: dict[str, Any], *, compact: bool = False) -> Alert:
         if not isinstance(value, dict):
             raise ValidationError("Alert must be a JSON object")
 
         expected = {"monitor_id", "status", "observed_at", "message"}
+        optional = {"links"} if compact else set()
         missing = sorted(expected - value.keys())
-        unknown = sorted(value.keys() - expected)
+        unknown = sorted(value.keys() - (expected | optional))
         if missing:
             raise ValidationError(f"Missing fields: {', '.join(missing)}")
         if unknown:
@@ -54,11 +81,20 @@ class Alert:
         if observed_at.tzinfo is None:
             raise ValidationError("observed_at must include a timezone offset")
 
+        raw_links = value.get("links")
+        links: tuple[LinkSpec, ...] = ()
+        if raw_links is not None:
+            if not isinstance(raw_links, list):
+                raise ValidationError("links must be a JSON array")
+            links = tuple(LinkSpec.from_dict(item) for item in raw_links)
+
         return cls(
             monitor_id=monitor_id,
             status=status,
             observed_at=observed_at,
             message=message,
+            links=links,
+            compact=compact,
         )
 
 

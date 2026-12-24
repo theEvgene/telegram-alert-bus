@@ -47,6 +47,11 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="TOKEN",
         help="Use this Telegram bot token instead of the system keyring value",
     )
+    send.add_argument(
+        "--compact",
+        action="store_true",
+        help="Send headerless message and allow optional links array in stdin JSON",
+    )
 
     subparsers.add_parser("show-config", help="Show non-secret device configuration")
     return parser
@@ -60,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "show-config":
             return _show_config()
         if args.command == "send":
-            return _send(args.file, args.bot_token)
+            return _send(args.file, args.bot_token, compact=args.compact)
     except ValidationError as exc:
         print(f"Invalid input: {exc}", file=sys.stderr)
         return EXIT_INVALID_INPUT
@@ -104,7 +109,7 @@ def _show_config() -> int:
     return EXIT_OK
 
 
-def _send(path: Path | None, bot_token: str | None = None) -> int:
+def _send(path: Path | None, bot_token: str | None = None, *, compact: bool = False) -> int:
     stream: TextIO
     if path is None:
         if sys.stdin.isatty():
@@ -115,7 +120,7 @@ def _send(path: Path | None, bot_token: str | None = None) -> int:
         with path.open(encoding="utf-8") as file:
             payload = json.load(file)
 
-    alert = Alert.from_dict(payload)
+    alert = Alert.from_dict(payload, compact=compact)
     part_count = AlertSender().send(alert, bot_token=bot_token)
     print(f"Alert sent successfully ({part_count} Telegram message(s)).")
     return EXIT_OK

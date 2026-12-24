@@ -39,10 +39,24 @@ class TelegramClient:
         self._opener = opener
         self._sleeper = sleeper
 
-    def send_text(self, chat_id: str, text: str) -> None:
-        payload = urlencode(
-            {"chat_id": chat_id, "text": text, "disable_web_page_preview": "true"}
-        ).encode("utf-8")
+    def send_text(
+        self,
+        chat_id: str,
+        text: str,
+        *,
+        parse_mode: str | None = None,
+        reply_to_message_id: int | None = None,
+    ) -> int | None:
+        params: dict[str, Any] = {
+            "chat_id": chat_id,
+            "text": text,
+            "disable_web_page_preview": "true",
+        }
+        if parse_mode is not None:
+            params["parse_mode"] = parse_mode
+        if reply_to_message_id is not None:
+            params["reply_to_message_id"] = str(reply_to_message_id)
+        payload = urlencode(params).encode("utf-8")
         request = Request(
             self._url,
             data=payload,
@@ -59,7 +73,10 @@ class TelegramClient:
                     raise TelegramPermanentError(
                         result.get("description", "Telegram returned an unsuccessful response")
                     )
-                return
+                msg = result.get("result")
+                if isinstance(msg, dict) and isinstance(msg.get("message_id"), int):
+                    return msg["message_id"]
+                return None
             except HTTPError as exc:
                 description, retry_after = _parse_http_error(exc)
                 if exc.code == 429 or 500 <= exc.code < 600:

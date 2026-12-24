@@ -36,12 +36,21 @@ class AlertSender:
         resolved_bot_token = validate_bot_token(resolved_bot_token)
         client = self._client_factory(resolved_bot_token)
 
-        text = self._formatter.format(alert, config)
+        if hasattr(self._formatter, "format_with_mode"):
+            text, parse_mode = self._formatter.format_with_mode(alert, config)
+        else:
+            text, parse_mode = self._formatter.format(alert, config), None
         # Reserve enough room for a multipart prefix such as "[12/12] ".
         parts = self._formatter.split(text, limit=TELEGRAM_TEXT_LIMIT - 16)
+        reply_to_message_id: int | None = None
         for index, part in enumerate(parts, start=1):
             if len(parts) > 1:
                 prefix = f"[{index}/{len(parts)}] "
                 part = prefix + part
-            client.send_text(config.chat_id, part)
+            kwargs: dict[str, object] = {}
+            if parse_mode is not None:
+                kwargs["parse_mode"] = parse_mode
+            if reply_to_message_id is not None:
+                kwargs["reply_to_message_id"] = reply_to_message_id
+            reply_to_message_id = client.send_text(config.chat_id, part, **kwargs)
         return len(parts)
