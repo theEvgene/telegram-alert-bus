@@ -26,12 +26,20 @@ class LinkSpec:
         if unknown:
             raise ValidationError(f"Unknown link fields: {', '.join(unknown)}")
         label = _non_empty_string(value.get("label"), "links[].label", max_length=500)
-        url = _non_empty_string(value.get("url"), "links[].url", max_length=2048)
+        url = _non_empty_string(
+            value.get("url"),
+            "links[].url",
+            max_length=2048,
+            preserve_whitespace=True,
+        )
+        if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in url):
+            raise ValidationError("links[].url must not contain whitespace or control characters")
         try:
             parsed = urlparse(url)
+            _ = parsed.port
         except ValueError as exc:
             raise ValidationError("links[].url must be an http:// or https:// URL") from exc
-        if parsed.scheme.lower() not in ALLOWED_LINK_SCHEMES or not parsed.netloc:
+        if parsed.scheme.lower() not in ALLOWED_LINK_SCHEMES or not parsed.hostname:
             raise ValidationError("links[].url must be an http:// or https:// URL")
         return cls(label=label, url=url)
 

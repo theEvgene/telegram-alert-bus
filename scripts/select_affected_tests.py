@@ -66,7 +66,7 @@ def main(argv: list[str] | None = None) -> int:
         changed = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
 
     targets = select_tests(changed)
-    print(json.dumps({"changed": changed, "targets": targets}, ensure_ascii=False))
+    print(json.dumps({"changed": changed, "targets": targets}, ensure_ascii=True))
     return 0
 
 

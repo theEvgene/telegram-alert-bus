@@ -368,6 +368,38 @@ class TestCompactAndLinks(unittest.TestCase):
         self.assertTrue(payload["ok"])
         self.assertEqual(payload["config"]["device"], "DellЖ")
 
+    def test_rejects_hostless_invalid_port_and_whitespace_urls(self):
+        for bad_url in (
+            "https://:443",
+            "https://example.com:99999",
+            "https://example.com/a b",
+            "https://example.com/\n",
+        ):
+            with self.assertRaises(ValidationError):
+                Alert.from_dict(
+                    {
+                        "monitor_id": "m1",
+                        "status": "info",
+                        "message": "hi",
+                        "observed_at": "2026-01-01T00:00:00Z",
+                        "links": [{"label": "bad", "url": bad_url}],
+                    },
+                    compact=True,
+                )
+
+    def test_selector_json_on_cp1252_strict_console(self):
+        from scripts.select_affected_tests import main as selector_main
+
+        raw_buf = io.BytesIO()
+        cp1252_stdout = io.TextIOWrapper(raw_buf, encoding="cp1252", errors="strict")
+        with contextlib.redirect_stdout(cp1252_stdout):
+            rc = selector_main(["--files", "docs/Ж.md"])
+            cp1252_stdout.flush()
+        self.assertEqual(rc, 0)
+        payload = json.loads(raw_buf.getvalue().decode("cp1252"))
+        self.assertEqual(payload["changed"], ["docs/Ж.md"])
+        self.assertEqual(payload["targets"], [])
+
     def test_compact_4079_go_keeps_link(self):
         from datetime import UTC, datetime
 
