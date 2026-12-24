@@ -472,6 +472,33 @@ class TestCompactAndLinks(unittest.TestCase):
                 sender.send(alert)
             self.assertEqual(fake_client.send_text.call_count, 1)
 
+    def test_argparse_does_not_reflect_misplaced_value(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc = main(["--bot-token", "FAKE_PRIVATE_VALUE", "send", "--json"])
+        self.assertEqual(rc, 2)
+        self.assertNotIn("FAKE_PRIVATE_VALUE", err.getvalue())
+
+    def test_json_5000_digit_int_maps_to_invalid_input(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "big.json"
+            bad.write_text('{"n": ' + ("9" * 5000) + "}", encoding="utf-8")
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                rc = main(["send", "--file", str(bad), "--json"])
+            self.assertEqual(rc, 2)
+            payload = json.loads(err.getvalue())
+            self.assertEqual(payload["error_code"], "invalid_input")
+
+    def test_redaction_linear_on_long_digit_run(self):
+        from telegram_alert_bus.cli import _redact_tokens
+
+        text = "9" * 50000
+        self.assertEqual(_redact_tokens(text), text)
+
     def test_compact_4079_go_keeps_link(self):
         from datetime import UTC, datetime
 

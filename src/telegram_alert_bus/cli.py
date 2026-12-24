@@ -28,7 +28,7 @@ from telegram_alert_bus.models import Alert, MachineConfig
 from telegram_alert_bus.secrets import SystemKeyringSecretStore, validate_bot_token
 from telegram_alert_bus.service import AlertSender
 
-_TOKEN_RE = re.compile(r"(?:bot)?\d+(?::[A-Za-z0-9_-]+)+")
+_TOKEN_RE = re.compile(r"(?<!\d)(?:bot)?\d+(?::[A-Za-z0-9_-]+)+")
 
 
 class _ArgparseError(Exception):
@@ -249,9 +249,9 @@ def main(argv: list[str] | None = None) -> int:
             json.dumps(_parser_to_help_json(parser, help_exc.command), ensure_ascii=True, indent=2)
         )
         return EXIT_OK
-    except _ArgparseError as exc:
+    except _ArgparseError:
         _emit_error(
-            exc,
+            ValidationError("Invalid command-line arguments"),
             code="invalid_input",
             recovery="Run with --help or --help-json for valid options",
             as_json=as_json,
@@ -313,10 +313,11 @@ def main(argv: list[str] | None = None) -> int:
             bot_token=bot_token,
         )
         return EXIT_TELEGRAM_TEMPORARY
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError, RecursionError) as exc:
         safe_exc: Exception = (
             ValidationError("Input is not valid UTF-8 JSON")
-            if isinstance(exc, UnicodeDecodeError)
+            if isinstance(exc, (UnicodeDecodeError, ValueError, RecursionError))
+            and not isinstance(exc, json.JSONDecodeError)
             else exc
         )
         _emit_error(
